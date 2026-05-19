@@ -4,22 +4,36 @@ metadata:
   author: sheetung
   name: 2faauth
   repository: 'https://github.com/sheetung/lb_2fa'
-  version: 0.1.0
+  version: 0.1.3
   description:
     en_US: 2fa auth
-    zh_Hans: 2fa auth
+    zh_Hans: 2fa 验证器
     th_TH: 2fa auth
     vi_VN: 2fa auth
     es_ES: 2fa auth
   label:
     en_US: 2faauth
-    zh_Hans: 2faauth
+    zh_Hans: 2fa验证器
     th_TH: 2faauth
     vi_VN: 2faauth
     es_ES: 2faauth
-  icon: assets/2fa.svg
+  icon: assets/2fa.png
 spec:
-  config: []
+  config:
+    - name: enabled
+      type: boolean
+      label:
+        en_US: Enabled
+        zh_Hans: 是否启用
+      required: true
+      default:  true
+    - name: allowed_user_ids
+      type: string
+      label:
+        en_US: Allowed Private User IDs
+        zh_Hans: 允许私聊用户ID
+      required: false
+      default: ''
   components:
     Command:
       fromDirs:

@@ -10,7 +10,7 @@ metadata:
     es_ES: Lb2fa
   description:
     en_US: '2fa auth'
-    zh_Hans: '2fa auth'
+    zh_Hans: '2fa 验证器'
     th_TH: '2fa auth'
     vi_VN: '2fa auth'
     es_ES: '2fa auth'
