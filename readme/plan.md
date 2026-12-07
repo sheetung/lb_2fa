@@ -4,13 +4,13 @@
 
 当前状态：
 
-- 已实现 `lb2fa` 命令基础能力：`!lb2fa` 显示所有认证器验证码和倒计时，`!lb2fa <name>` 直接查询单个条目，以及 `status`、`add`、`remove`、`list`、`export`、`clear`、`reset`、`help`。
+- 已实现 `lb2fa` 命令基础能力：`/lb2fa` 显示所有认证器验证码和倒计时，`/lb2fa <name>` 直接查询单个条目，以及 `status`、`add`、`remove`、`list`、`export`、`clear`、`reset`、`help`。
 - `enable` / `disable` 不再作为用户聊天命令展示或使用，改由 WebUI 插件配置 `enabled` 控制。
 - 已新增 WebUI 配置 `allowed_user_ids`，用于指定允许使用 2FA 的私聊用户 ID；留空时允许所有私聊用户。
 - 已支持通过 `pyotp` 生成 TOTP。
 - 用户侧命令已固定使用默认 TOTP 参数：6 位验证码、30 秒周期，不再暴露位数和周期参数。
 - WebUI 启用后，第一次授权私聊使用会自动生成 Fernet 用户密钥，并派生用户唯一标识。
-- 新增条目只保存 `type` 和 `secret`；导出 JSON 也只暴露 `type` 和 `secret`。
+- 新增条目只保存 `type` 和 `secret`。导出时使用用户提供的密钥解密，成功后返回原始 JSON。
 - 条目名已增加保留关键字校验，禁止使用 `add`、`remove`、`list`、`status`、`export`、`clear`、`reset`、`help`、`cleanup`、`purge` 等命令名或别名。
 - 保存条目时优先使用自动生成的用户密钥加密；旧配置项 `encryption_key` / `enc_key` 仍作为 fallback 解密旧数据。
 - `clear` 会删除条目，但保留用户密钥和用户唯一标识；启用状态仍由 WebUI 配置决定。

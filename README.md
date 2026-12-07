@@ -6,10 +6,20 @@
 
 All commands are intended for private chat only. Enable/disable is controlled from the plugin WebUI configuration, not from user chat commands.
 
+## Run from source
+
+Run these commands in the plugin directory. Set the debug connection values in `.env` using `.env.example` as a template.
+
+```bash
+uv venv .venv
+uv pip install --python .venv/bin/python -r requirements.txt
+.venv/bin/lbp run
+```
+
 ## WebUI Configuration
 
 - `enabled`: Turns 2faauth on or off.
-- `allowed_user_ids`: Optional private user allowlist. Separate multiple IDs with commas, spaces, semicolons, or new lines. When empty, all private-chat users are allowed.
+- `allowed_user_ids` is the private-chat allowlist for the shared 2FA vault. Separate trusted IDs with commas, spaces, semicolons, or new lines. Use `/lb2fa id` in private chat to find your ID before setting up the allowlist.
 
 After `enabled` is turned on, the first authorized private-chat use initializes a random Fernet user key and a derived user ID.
 
@@ -22,18 +32,19 @@ Save this key somewhere safe. It is shown when first generated and is not shown 
 
 ## Commands
 
-- `!lb2fa`: Show all saved authenticator names with current TOTP codes and countdowns.
-- `!lb2fa <name>`: Query a saved entry directly and generate its current TOTP code.
-  - Example: `!lb2fa gmail`
-- `!lb2fa status`: Show WebUI enable state, current private user ID, allowlist state, and user ID.
-- `!lb2fa add <name> <secret>`: Add or update a named TOTP entry with the default 6-digit, 30-second settings. Entry names cannot use reserved command words such as `add`, `remove`, `list`, `status`, `export`, `clear`, `reset`, `help`, `cleanup`, or `purge`.
-  - Example: `!lb2fa add gmail JBSWY3DPEHPK3PXP`
-- `!lb2fa remove <name>`: Remove a saved entry.
-- `!lb2fa list`: List saved entries and their types.
-- `!lb2fa export`: Export all saved entries as structured JSON containing `type` and `secret`.
-- `!lb2fa clear`: Remove all saved entries. The user key and user ID are kept. Enable state is still controlled by WebUI.
-- `!lb2fa reset`: Fully remove entries, the user key, and the user ID. Aliases: `cleanup`, `purge`. Enable state is still controlled by WebUI.
-- `!lb2fa help`: Show command help.
+- `/lb2fa`: Show all saved authenticator names with current TOTP codes and countdowns.
+- `/lb2fa <name>`: Query a saved entry directly and generate its current TOTP code.
+  - Example: `/lb2fa gmail`
+- `/lb2fa id`: Show your current private-chat user ID. Available before the allowlist is configured or 2FA is enabled.
+- `/lb2fa status`: Show WebUI enable state, current private user ID, allowlist state, and user ID.
+- `/lb2fa add <name> <secret>`: Add or update a named TOTP entry with the default 6-digit, 30-second settings. Entry names cannot use reserved command words such as `id`, `add`, `remove`, `list`, `status`, `export`, `clear`, `reset`, `help`, `cleanup`, or `purge`.
+  - Example: `/lb2fa add gmail JBSWY3DPEHPK3PXP`
+- `/lb2fa remove <name>`: Remove a saved entry.
+- `/lb2fa list`: List saved entries and their types.
+- `/lb2fa export <decryption_key>`: Export the original JSON only if the supplied key decrypts the saved entries. Plaintext legacy data must be saved again in encrypted form before it can be exported.
+- `/lb2fa clear`: Remove all saved entries. The user key and user ID are kept. Enable state is still controlled by WebUI.
+- `/lb2fa reset`: Fully remove entries, the user key, and the user ID. Aliases: `cleanup`, `purge`. Enable state is still controlled by WebUI.
+- `/lb2fa help`: Show command help.
 
 ## Security Notes
 

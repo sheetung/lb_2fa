@@ -12,6 +12,7 @@ from cryptography.fernet import Fernet, InvalidToken
 
 from langbot_plugin.api.definition.components.command.command import Command
 from langbot_plugin.api.entities.builtin.command.context import ExecuteContext, CommandReturn
+from langbot_plugin.api.entities.builtin.provider.session import LauncherTypes
 
 
 # Legacy key kept so clear/reset can remove data written by older command-based enable/disable versions.
@@ -30,6 +31,7 @@ RESERVED_ENTRY_NAMES = RESERVED_WEBUI_ACTIONS | {
     "del",
     "list",
     "ls",
+    "id",
     "status",
     "state",
     "export",
@@ -50,24 +52,25 @@ class Lb2fa(Command):
         HELP_TEXT = (
             "Lb2fa 2FA 命令\n"
             "用法：\n"
-            "  !lb2fa                           - 显示所有认证器当前 TOTP 和倒计时\n"
-            "  !lb2fa <name>                    - 直接查询指定条目的当前 TOTP\n"
-            "  !lb2fa status                     - 显示当前 2FA 状态和用户唯一标识\n"
-            "  !lb2fa add <name> <secret>        - 添加/更新 TOTP 条目（默认 6 位/30 秒）\n"
-            "    例：!lb2fa add gmail JBSWY3DPEHPK3PXP\n"
-            "  !lb2fa remove <name>              - 删除指定条目\n"
-            "  !lb2fa list                       - 列出保存的条目\n"
-            "  !lb2fa export                     - 导出所有条目（JSON）\n"
-            "  !lb2fa clear                      - 清除所有保存条目（保留用户密钥）\n"
-            "  !lb2fa reset                      - 彻底清理条目和用户密钥\n"
-            "  !lb2fa help                       - 显示本帮助\n"
+            "  /lb2fa                           - 显示所有认证器当前 TOTP 和倒计时\n"
+            "  /lb2fa <name>                    - 直接查询指定条目的当前 TOTP\n"
+            "  /lb2fa id                        - 查看当前私聊用户 ID，用于配置白名单\n"
+            "  /lb2fa status                     - 显示当前 2FA 状态和用户唯一标识\n"
+            "  /lb2fa add <name> <secret>        - 添加/更新 TOTP 条目（默认 6 位/30 秒）\n"
+            "    例：/lb2fa add gmail JBSWY3DPEHPK3PXP\n"
+            "  /lb2fa remove <name>              - 删除指定条目\n"
+            "  /lb2fa list                       - 列出保存的条目\n"
+            "  /lb2fa export <解密密钥>          - 解密并导出原始 JSON\n"
+            "  /lb2fa clear                      - 清除所有保存条目（保留用户密钥）\n"
+            "  /lb2fa reset                      - 彻底清理条目和用户密钥\n"
+            "  /lb2fa help                       - 显示本帮助\n"
             "启用/禁用和私聊用户白名单请在 WebUI 插件配置中设置。"
         )
 
         @self.subcommand(
             name="",
             help="显示所有认证器当前 TOTP 和倒计时",
-            usage="!lb2fa",
+            usage="/lb2fa",
             aliases=[],
         )
         async def lb2fa_root(self, context: ExecuteContext) -> AsyncGenerator[CommandReturn, None]:
@@ -78,7 +81,7 @@ class Lb2fa(Command):
             identity, created = await _ensure_identity()
             entries = await _load_entries()
             if not entries:
-                text = "当前没有保存的 2FA 认证器。\n使用 !lb2fa help 查看添加方法。"
+                text = "当前没有保存的 2FA 认证器。\n使用 /lb2fa help 查看添加方法。"
                 if created:
                     text += f"\n\n{_format_identity_created_message(identity)}"
                 yield CommandReturn(text=text)
@@ -94,7 +97,7 @@ class Lb2fa(Command):
         @self.subcommand(
             name="*",
             help="直接查询指定 2FA 条目",
-            usage="!lb2fa <name>",
+            usage="/lb2fa <name>",
             aliases=[]
         )
         async def lb2fa_lookup(self, context: ExecuteContext) -> AsyncGenerator[CommandReturn, None]:
@@ -106,7 +109,7 @@ class Lb2fa(Command):
                 yield CommandReturn(text=HELP_TEXT)
                 return
             if len(context.crt_params) != 1:
-                yield CommandReturn(text="用法：!lb2fa <name>")
+                yield CommandReturn(text="用法：/lb2fa <name>")
                 return
             if _is_reserved_entry_name(context.crt_params[0]):
                 yield CommandReturn(text="该名称是 2FA 保留关键字，不能作为条目名。请使用其他名称。")
@@ -192,40 +195,18 @@ class Lb2fa(Command):
             return _split_values(_get_config().get(CONFIG_KEY_ALLOWED_USER_IDS, ""))
 
         def _sender_id(ctx: ExecuteContext) -> str | None:
-            ev = getattr(ctx, "event", None)
-            if ev is None:
+            if ctx.session.launcher_type != LauncherTypes.PERSON:
                 return None
-            for attr in ("sender_id", "user_id", "person_id"):
-                value = getattr(ev, attr, None)
-                if value is not None:
-                    return str(value)
-            msg_event = getattr(ev, "message_event", None)
-            sender = getattr(msg_event, "sender", None)
-            for attr in ("id", "user_id", "sender_id"):
-                value = getattr(sender, attr, None)
-                if value is not None:
-                    return str(value)
-            return None
-
-        def _is_private(ctx: ExecuteContext) -> bool:
-            ev = getattr(ctx, "event", None)
-            if ev is None:
-                return True
-            # group events often have launcher_id or group_id
-            if hasattr(ev, "launcher_id") or hasattr(ev, "group_id"):
-                return False
-            # check class name fallback
-            name = ev.__class__.__name__ if hasattr(ev, "__class__") else ""
-            if "Person" in name or "Private" in name:
-                return True
-            return True
+            return str(ctx.session.launcher_id)
 
         def _access_error(ctx: ExecuteContext, require_enabled: bool = True) -> str | None:
-            if not _is_private(ctx):
+            sender = _sender_id(ctx)
+            if sender is None:
                 return "此命令仅限私聊触发。"
             allowed = _allowed_user_ids()
-            sender = _sender_id(ctx)
-            if allowed and (not sender or sender not in allowed):
+            if not allowed:
+                return "请先在 WebUI 的 2faauth 插件配置中填写允许私聊用户列表。"
+            if sender not in allowed:
                 return "你不在 2FA 允许私聊用户列表中，请联系管理员在 WebUI 插件配置中添加。"
             if require_enabled and not _is_config_enabled():
                 return "2FA 当前未启用，请在 WebUI 的 2faauth 插件配置中开启。"
@@ -383,9 +364,21 @@ class Lb2fa(Command):
                     pass
 
         @self.subcommand(
+            name="id",
+            help="查看当前私聊用户 ID",
+            usage="/lb2fa id",
+        )
+        async def lb2fa_id(self, context: ExecuteContext) -> AsyncGenerator[CommandReturn, None]:
+            sender = _sender_id(context)
+            if sender is None:
+                yield CommandReturn(text="此命令仅限私聊触发。")
+                return
+            yield CommandReturn(text=f"当前私聊用户 ID：{sender}\n可将此 ID 填入 2faauth 的允许私聊用户列表。")
+
+        @self.subcommand(
             name="status",
             help="显示 2FA 当前状态",
-            usage="!lb2fa status",
+            usage="/lb2fa status",
             aliases=["state"],
         )
         async def lb2fa_status(self, context: ExecuteContext) -> AsyncGenerator[CommandReturn, None]:
@@ -398,7 +391,7 @@ class Lb2fa(Command):
             if sender:
                 lines.append(f"当前私聊用户ID：{sender}")
             allowed = _allowed_user_ids()
-            lines.append("允许用户限制：已配置" if allowed else "允许用户限制：未配置（允许所有私聊用户）")
+            lines.append("允许用户限制：已配置" if allowed else "允许用户限制：尚未配置")
             if _is_config_enabled():
                 identity, created = await _ensure_identity()
                 lines.append(f"用户唯一标识：{identity['user_id']}")
@@ -418,7 +411,7 @@ class Lb2fa(Command):
         @self.subcommand(
             name="help",
             help="显示帮助信息",
-            usage="!lb2fa help",
+            usage="/lb2fa help",
             aliases=["h"],
         )
         async def lb2fa_help(self, context: ExecuteContext) -> AsyncGenerator[CommandReturn, None]:
@@ -430,8 +423,8 @@ class Lb2fa(Command):
 
         @self.subcommand(
             name="add",
-            help="添加一个带备注名的 TOTP 条目：!lb2fa add <name> <secret>",
-            usage="!lb2fa add <name> <secret>",
+            help="添加一个带备注名的 TOTP 条目：/lb2fa add <name> <secret>",
+            usage="/lb2fa add <name> <secret>",
         )
         async def lb2fa_add(self, context: ExecuteContext) -> AsyncGenerator[CommandReturn, None]:
             access_error = _access_error(context)
@@ -439,7 +432,7 @@ class Lb2fa(Command):
                 yield CommandReturn(text=access_error)
                 return
             if not context.crt_params or len(context.crt_params) != 2:
-                yield CommandReturn(text="用法：!lb2fa add <name> <secret>（默认 6 位/30 秒）")
+                yield CommandReturn(text="用法：/lb2fa add <name> <secret>（默认 6 位/30 秒）")
                 return
             name = context.crt_params[0]
             if _is_reserved_entry_name(name):
@@ -462,8 +455,8 @@ class Lb2fa(Command):
 
         @self.subcommand(
             name="remove",
-            help="删除指定备注名的 2FA：!lb2fa remove <备注名>",
-            usage="!lb2fa remove <name>",
+            help="删除指定备注名的 2FA：/lb2fa remove <备注名>",
+            usage="/lb2fa remove <name>",
         )
         async def lb2fa_remove(self, context: ExecuteContext) -> AsyncGenerator[CommandReturn, None]:
             access_error = _access_error(context)
@@ -471,7 +464,7 @@ class Lb2fa(Command):
                 yield CommandReturn(text=access_error)
                 return
             if not context.crt_params:
-                yield CommandReturn(text="用法：!lb2fa remove <备注名>")
+                yield CommandReturn(text="用法：/lb2fa remove <备注名>")
                 return
             name = context.crt_params[0]
             entries = await _load_entries()
@@ -485,7 +478,7 @@ class Lb2fa(Command):
         @self.subcommand(
             name="list",
             help="列出已保存的 2FA 条目名称",
-            usage="!lb2fa list",
+            usage="/lb2fa list",
             aliases=["ls"],
         )
         async def lb2fa_list(self, context: ExecuteContext) -> AsyncGenerator[CommandReturn, None]:
@@ -513,39 +506,51 @@ class Lb2fa(Command):
 
         @self.subcommand(
             name="export",
-            help="导出所有 2FA 条目（JSON）",
-            usage="!lb2fa export",
+            help="使用解密密钥导出原始 2FA JSON",
+            usage="/lb2fa export <解密密钥>",
         )
         async def lb2fa_export(self, context: ExecuteContext) -> AsyncGenerator[CommandReturn, None]:
             access_error = _access_error(context)
             if access_error:
                 yield CommandReturn(text=access_error)
                 return
-            identity, created = await _ensure_identity()
-            entries = await _load_entries()
-            if not entries:
-                text = "当前没有可导出的 2FA 条目。"
-                if created:
-                    text += f"\n\n{_format_identity_created_message(identity)}"
-                yield CommandReturn(text=text)
+            if not context.crt_params:
+                yield CommandReturn(text="你还没有输入解密密钥。请发送 /lb2fa export <解密密钥>。")
                 return
-            # 确保所有条目都以结构化格式导出
-            norm = {}
-            for k, v in entries.items():
-                if isinstance(v, str):
-                    norm[k] = {"type": "totp", "secret": v}
-                else:
-                    norm[k] = {"type": v.get("type", "totp"), "secret": v.get("secret")} if isinstance(v, dict) else v
-            data = json.dumps(norm, ensure_ascii=False, indent=2)
-            text = f"导出 JSON：\n{data}"
-            if created:
-                text += f"\n\n{_format_identity_created_message(identity)}"
-            yield CommandReturn(text=text)
+            if len(context.crt_params) != 1:
+                yield CommandReturn(text="请在 /lb2fa export 后只填写一个完整的解密密钥。")
+                return
+            cipher = _build_fernet(context.crt_params[0])
+            if cipher is None:
+                yield CommandReturn(text="解密密钥格式无效。请复制完整密钥，保留末尾的 =，然后重试。")
+                return
+            try:
+                keys = await self.plugin.get_plugin_storage_keys()
+                raw = await self.plugin.get_plugin_storage(STORAGE_KEY_ENTRIES) if STORAGE_KEY_ENTRIES in keys else None
+            except Exception:
+                yield CommandReturn(text="读取 2FA 条目失败，请稍后再试。")
+                return
+            if not raw:
+                yield CommandReturn(text="当前没有可导出的 2FA 条目。")
+                return
+            try:
+                data = cipher.decrypt(_storage_to_bytes(raw)).decode("utf-8")
+                entries = json.loads(data)
+            except InvalidToken:
+                yield CommandReturn(text="此密钥无法解密已保存的条目。请确认使用的是保存这些条目时的密钥，再试一次。")
+                return
+            except ValueError:
+                yield CommandReturn(text="解密后的 2FA 数据不是有效的 JSON。")
+                return
+            if not isinstance(entries, dict):
+                yield CommandReturn(text="解密后的 2FA 数据格式无效。")
+                return
+            yield CommandReturn(text=data)
 
         @self.subcommand(
             name="clear",
-            help="清除所有 2FA 条目：!lb2fa clear",
-            usage="!lb2fa clear",
+            help="清除所有 2FA 条目：/lb2fa clear",
+            usage="/lb2fa clear",
         )
         async def lb2fa_clear(self, context: ExecuteContext) -> AsyncGenerator[CommandReturn, None]:
             access_error = _access_error(context, require_enabled=False)
@@ -557,8 +562,8 @@ class Lb2fa(Command):
 
         @self.subcommand(
             name="reset",
-            help="彻底清理 2FA 数据并重置用户密钥：!lb2fa reset",
-            usage="!lb2fa reset",
+            help="彻底清理 2FA 数据并重置用户密钥",
+            usage="/lb2fa reset",
             aliases=["cleanup", "purge"],
         )
         async def lb2fa_reset(self, context: ExecuteContext) -> AsyncGenerator[CommandReturn, None]:

@@ -4,7 +4,7 @@ metadata:
   author: sheetung
   name: 2faauth
   repository: 'https://github.com/sheetung/lb_2fa'
-  version: 0.1.3
+  version: 0.1.5
   description:
     en_US: 2fa auth
     zh_Hans: 2fa 验证器
@@ -19,6 +19,8 @@ metadata:
     es_ES: 2faauth
   icon: assets/2fa.png
 spec:
+  permissions:
+    capabilities: [storage.plugin]
   config:
     - name: enabled
       type: boolean
@@ -32,7 +34,7 @@ spec:
       label:
         en_US: Allowed Private User IDs
         zh_Hans: 允许私聊用户ID
-      required: false
+      required: true
       default: ''
   components:
     Command:
